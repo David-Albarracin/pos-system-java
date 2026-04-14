@@ -1,9 +1,11 @@
 package pos.system.java.view.panels;
 
 import pos.system.java.controller.SaleController;
+import pos.system.java.dao.SaleDAO;
 import pos.system.java.model.Sale;
 import pos.system.java.model.SaleItem;
 import pos.system.java.util.ImageUtil;
+import pos.system.java.util.UITheme;
 import pos.system.java.view.MainFrame;
 import pos.system.java.view.dialogs.SaleDetailDialog;
 
@@ -12,111 +14,202 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.*;
 import java.awt.*;
 import java.text.NumberFormat;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
 public class HistoryPanel extends JPanel {
 
-    private static final Color PRIMARY  = new Color(21, 101, 192);
+    private static final Color  TABLE_HDR = new Color(76, 29, 149);
     private static final NumberFormat COP = NumberFormat.getCurrencyInstance(new Locale("es", "CO"));
-    private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final DateTimeFormatter DT   = DateTimeFormatter.ofPattern("dd/MM/yyyy  HH:mm");
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    private final MainFrame mainFrame;
-    private final SaleController controller = new SaleController();
+    private final MainFrame       mainFrame;
+    private final SaleController  ctrl = new SaleController();
 
-    private JTable table;
-    private DefaultTableModel tableModel;
-    private JLabel lblTotalSales;
-    private JLabel lblTotalRevenue;
+    private JTable             table;
+    private DefaultTableModel  model;
+    private JLabel             lblTotal, lblCount, lblToday, lblTodayRev;
 
-    private static final String[] COLUMNS = {"#", "Fecha y Hora", "Cliente", "Método Pago", "Productos", "Total"};
+    // Filtros
+    private JComboBox<String>  cmbFilter;
+    private JSpinner           spnFromDate, spnToDate;
+    private JPanel             rangePanel;
+
+    private static final String[] COLS = {"#","Fecha y Hora","Cliente","Pago","Artículos","Total"};
 
     public HistoryPanel(MainFrame mainFrame) {
         this.mainFrame = mainFrame;
-        setBackground(new Color(245, 247, 250));
+        setBackground(UITheme.PAGE_BG);
         setLayout(new BorderLayout());
         initComponents();
     }
 
     private void initComponents() {
-        add(createTitleBar(), BorderLayout.NORTH);
+        add(UITheme.pageTitleBar("Historial de Ventas", "Consulta todas las transacciones registradas"),
+                BorderLayout.NORTH);
 
-        JPanel center = new JPanel(new BorderLayout(0, 12));
-        center.setOpaque(false);
-        center.setBorder(new EmptyBorder(16, 16, 16, 16));
-
-        center.add(createSummaryBar(), BorderLayout.NORTH);
-        center.add(createTablePanel(), BorderLayout.CENTER);
-
-        add(center, BorderLayout.CENTER);
-        refresh();
+        JPanel body = new JPanel(new BorderLayout(0, 16));
+        body.setOpaque(false);
+        body.setBorder(new EmptyBorder(20, 20, 20, 20));
+        body.add(buildStatsRow(),  BorderLayout.NORTH);
+        body.add(buildTableCard(), BorderLayout.CENTER);
+        add(body, BorderLayout.CENTER);
     }
 
-    private JPanel createTitleBar() {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 20, 14));
-        bar.setBackground(Color.WHITE);
-        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(224, 224, 224)));
-        JLabel lbl = new JLabel("Historial de Ventas");
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 20));
-        lbl.setForeground(new Color(33, 33, 33));
-        bar.add(lbl);
-        return bar;
+    // ── Estadísticas ──────────────────────────────────────────────────────────
+
+    private JPanel buildStatsRow() {
+        JPanel row = new JPanel(new GridLayout(1, 4, 12, 0));
+        row.setOpaque(false);
+        row.setPreferredSize(new Dimension(0, 88));
+
+        lblCount    = new JLabel("0");
+        lblTotal    = new JLabel("$0");
+        lblToday    = new JLabel("0");
+        lblTodayRev = new JLabel("$0");
+
+        row.add(miniCard("Ventas Totales",   lblCount,    UITheme.PURPLE,  "ic_history.png"));
+        row.add(miniCard("Ingresos Totales", lblTotal,    UITheme.SUCCESS, "ic_save.png"));
+        row.add(miniCard("Ventas Hoy",       lblToday,    UITheme.PRIMARY, "ic_compose.png"));
+        row.add(miniCard("Ingresos Hoy",     lblTodayRev, UITheme.WARNING, "ic_products.png"));
+        return row;
     }
 
-    private JPanel createSummaryBar() {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 20, 8));
-        bar.setBackground(Color.WHITE);
-        bar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(224, 224, 224)),
-                new EmptyBorder(8, 16, 8, 16)));
+    private JPanel miniCard(String title, JLabel valLabel, Color accent, String iconFile) {
+        JPanel card = new JPanel(new BorderLayout(8, 0)) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                for (int i = 3; i >= 1; i--) {
+                    g2.setColor(new Color(0, 0, 0, 4 * i));
+                    g2.fillRoundRect(i, i+1, getWidth()-i*2, getHeight()-i*2, 10, 10);
+                }
+                g2.setColor(UITheme.CARD_BG);
+                g2.fillRoundRect(0, 0, getWidth()-4, getHeight()-4, 10, 10);
+                g2.setColor(accent);
+                g2.fillRoundRect(0, 0, 5, getHeight()-4, 5, 5);
+                g2.setColor(UITheme.BORDER);
+                g2.drawRoundRect(0, 0, getWidth()-5, getHeight()-5, 10, 10);
+                g2.dispose();
+            }
+            @Override public boolean isOpaque() { return false; }
+        };
+        card.setBorder(new EmptyBorder(12, 16, 12, 12));
 
-        lblTotalSales   = createSummaryLabel("0 ventas totales", new Color(33, 150, 243));
-        lblTotalRevenue = createSummaryLabel("$0 ingresos totales", new Color(46, 125, 50));
+        JPanel left = new JPanel();
+        left.setLayout(new BoxLayout(left, BoxLayout.Y_AXIS));
+        left.setOpaque(false);
 
-        bar.add(new JLabel(ImageUtil.getIcon("list.png", 18, 18)));
-        bar.add(lblTotalSales);
-        bar.add(new JSeparator(SwingConstants.VERTICAL) {{ setPreferredSize(new Dimension(1, 24)); }});
-        bar.add(new JLabel(ImageUtil.getIcon("nuevo.png", 18, 18)));
-        bar.add(lblTotalRevenue);
+        JLabel lblT = new JLabel(title);
+        lblT.setFont(UITheme.small());
+        lblT.setForeground(UITheme.TXT_MUTED);
 
-        // Refresh button
-        JButton btnRefresh = new JButton("Actualizar", ImageUtil.getIcon("update.png", 14, 14));
-        btnRefresh.setBackground(PRIMARY);
-        btnRefresh.setForeground(Color.WHITE);
-        btnRefresh.setBorderPainted(false);
-        btnRefresh.setFocusPainted(false);
-        btnRefresh.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        btnRefresh.setPreferredSize(new Dimension(110, 30));
+        valLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        valLabel.setForeground(accent);
+
+        left.add(lblT);
+        left.add(Box.createVerticalStrut(4));
+        left.add(valLabel);
+
+        ImageIcon ic = ImageUtil.getIcon(iconFile, 20, 20);
+        JLabel icLbl = ic != null ? new JLabel(ic) : new JLabel();
+
+        card.add(left,  BorderLayout.CENTER);
+        card.add(icLbl, BorderLayout.EAST);
+        return card;
+    }
+
+    // ── Tabla ─────────────────────────────────────────────────────────────────
+
+    private JPanel buildTableCard() {
+        JPanel card = UITheme.card();
+        card.setLayout(new BorderLayout());
+
+        // Header con filtros
+        JPanel hdr = new JPanel(new BorderLayout(12, 0));
+        hdr.setOpaque(false);
+        hdr.setBorder(new EmptyBorder(14, 16, 10, 16));
+
+        JLabel title = new JLabel("Transacciones");
+        title.setFont(UITheme.h3());
+        title.setForeground(UITheme.TXT_H);
+
+        // Panel de filtros
+        JPanel filterRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        filterRow.setOpaque(false);
+
+        cmbFilter = new JComboBox<>(new String[]{
+                "Todas", "Hoy", "Ayer", "Esta semana", "Este mes", "Por fecha"});
+        cmbFilter.setFont(UITheme.body());
+        cmbFilter.setPreferredSize(new Dimension(130, 30));
+        cmbFilter.addActionListener(e -> onFilterChange());
+
+        // Rango personalizado (visible solo cuando "Por fecha")
+        rangePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        rangePanel.setOpaque(false);
+        rangePanel.setVisible(false);
+
+        SpinnerDateModel fromModel = new SpinnerDateModel();
+        SpinnerDateModel toModel   = new SpinnerDateModel();
+        spnFromDate = new JSpinner(fromModel);
+        spnToDate   = new JSpinner(toModel);
+        spnFromDate.setEditor(new JSpinner.DateEditor(spnFromDate, "dd/MM/yyyy"));
+        spnToDate.setEditor(  new JSpinner.DateEditor(spnToDate,   "dd/MM/yyyy"));
+        spnFromDate.setPreferredSize(new Dimension(110, 28));
+        spnToDate.setPreferredSize(  new Dimension(110, 28));
+
+        JLabel sep = new JLabel("→");
+        sep.setFont(UITheme.body());
+
+        JButton btnApply = UITheme.btnPrimary("Filtrar", null);
+        btnApply.setPreferredSize(new Dimension(80, 28));
+        btnApply.addActionListener(e -> refresh());
+
+        rangePanel.add(spnFromDate);
+        rangePanel.add(sep);
+        rangePanel.add(spnToDate);
+        rangePanel.add(btnApply);
+
+        JButton btnRefresh = UITheme.btnPrimary("", ImageUtil.getIcon("ic_refresh.png", 14, 14));
+        btnRefresh.setPreferredSize(new Dimension(34, 30));
+        btnRefresh.setToolTipText("Actualizar");
         btnRefresh.addActionListener(e -> refresh());
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        right.setOpaque(false);
-        right.add(btnRefresh);
+        JButton btnDetail = UITheme.btnPurple("Ver Detalle", ImageUtil.getIcon("ic_info.png", 14, 14));
+        btnDetail.setPreferredSize(new Dimension(118, 30));
+        btnDetail.addActionListener(e -> showDetail());
 
-        JPanel wrapper = new JPanel(new BorderLayout());
-        wrapper.setOpaque(false);
-        wrapper.add(bar, BorderLayout.CENTER);
-        wrapper.add(right, BorderLayout.EAST);
-        return wrapper;
-    }
+        filterRow.add(new JLabel("Mostrar:"));
+        filterRow.add(cmbFilter);
+        filterRow.add(rangePanel);
+        filterRow.add(btnRefresh);
+        filterRow.add(btnDetail);
 
-    private JLabel createSummaryLabel(String text, Color color) {
-        JLabel lbl = new JLabel(text);
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        lbl.setForeground(color);
-        return lbl;
-    }
+        hdr.add(title,     BorderLayout.WEST);
+        hdr.add(filterRow, BorderLayout.EAST);
 
-    private JPanel createTablePanel() {
-        tableModel = new DefaultTableModel(COLUMNS, 0) {
+        // Tabla
+        model = new DefaultTableModel(COLS, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
+        table = new JTable(model);
+        UITheme.styleTable(table, TABLE_HDR);
 
-        table = new JTable(tableModel);
-        styleTable();
+        int[] w = {50, 160, 170, 140, 80, 140};
+        for (int i = 0; i < w.length; i++)
+            table.getColumnModel().getColumn(i).setPreferredWidth(w[i]);
 
-        // Double-click to view detail
+        DefaultTableCellRenderer right = new DefaultTableCellRenderer();
+        right.setHorizontalAlignment(SwingConstants.RIGHT);
+        table.getColumnModel().getColumn(5).setCellRenderer(right);
+
+        DefaultTableCellRenderer center = new DefaultTableCellRenderer();
+        center.setHorizontalAlignment(SwingConstants.CENTER);
+        table.getColumnModel().getColumn(4).setCellRenderer(center);
+
         table.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mouseClicked(java.awt.event.MouseEvent e) {
                 if (e.getClickCount() == 2) showDetail();
@@ -124,69 +217,32 @@ public class HistoryPanel extends JPanel {
         });
 
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createLineBorder(new Color(224, 224, 224)));
-        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(UITheme.CARD_BG);
 
-        // Detail button
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 8));
-        btnPanel.setOpaque(false);
+        // Status bar
+        JPanel statusBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 6));
+        statusBar.setOpaque(false);
+        statusBar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, UITheme.DIVIDER));
+        JLabel hint = new JLabel("Doble clic para ver el detalle completo de la venta");
+        hint.setFont(UITheme.small());
+        hint.setForeground(UITheme.TXT_MUTED);
+        statusBar.add(hint);
 
-        JButton btnDetail = new JButton("Ver Detalle", ImageUtil.getIcon("info.png", 16, 16));
-        btnDetail.setBackground(PRIMARY);
-        btnDetail.setForeground(Color.WHITE);
-        btnDetail.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        btnDetail.setBorderPainted(false);
-        btnDetail.setFocusPainted(false);
-        btnDetail.setPreferredSize(new Dimension(130, 34));
-        btnDetail.addActionListener(e -> showDetail());
-
-        JLabel hint = new JLabel("Doble clic para ver detalle");
-        hint.setFont(new Font("Segoe UI", Font.ITALIC, 11));
-        hint.setForeground(new Color(158, 158, 158));
-
-        btnPanel.add(hint);
-        btnPanel.add(Box.createHorizontalStrut(10));
-        btnPanel.add(btnDetail);
-
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setOpaque(false);
-        panel.add(scroll, BorderLayout.CENTER);
-        panel.add(btnPanel, BorderLayout.SOUTH);
-        return panel;
+        card.add(hdr,       BorderLayout.NORTH);
+        card.add(scroll,    BorderLayout.CENTER);
+        card.add(statusBar, BorderLayout.SOUTH);
+        return card;
     }
 
-    private void styleTable() {
-        table.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        table.setRowHeight(32);
-        table.setShowHorizontalLines(true);
-        table.setShowVerticalLines(false);
-        table.setGridColor(new Color(238, 238, 238));
-        table.setSelectionBackground(new Color(187, 222, 251));
-        table.setSelectionForeground(Color.BLACK);
-
-        JTableHeader header = table.getTableHeader();
-        header.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        header.setBackground(new Color(81, 45, 168));
-        header.setForeground(Color.WHITE);
-        header.setReorderingAllowed(false);
-
-        int[] widths = {50, 150, 160, 140, 70, 130};
-        for (int i = 0; i < widths.length; i++)
-            table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-
-        // Right-align total
-        DefaultTableCellRenderer rightRenderer = new DefaultTableCellRenderer();
-        rightRenderer.setHorizontalAlignment(SwingConstants.RIGHT);
-        table.getColumnModel().getColumn(5).setCellRenderer(rightRenderer);
-
-        // Center items count
-        DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
-        centerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
-        table.getColumnModel().getColumn(4).setCellRenderer(centerRenderer);
-
-        // Striped rows
-        table.setDefaultRenderer(Object.class, new StripedRenderer());
+    private void onFilterChange() {
+        boolean range = "Por fecha".equals(cmbFilter.getSelectedItem());
+        rangePanel.setVisible(range);
+        rangePanel.getParent().revalidate();
+        if (!range) refresh();
     }
+
+    // ── Mostrar detalle ───────────────────────────────────────────────────────
 
     private void showDetail() {
         int row = table.getSelectedRow();
@@ -195,48 +251,75 @@ public class HistoryPanel extends JPanel {
                     "Atención", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        List<Sale> sales = controller.getAll();
+        List<Sale> sales = getFilteredSales();
         if (row < sales.size()) {
-            Sale sale = sales.get(row);
-            SaleDetailDialog dlg = new SaleDetailDialog(
-                    (Frame) SwingUtilities.getWindowAncestor(this), sale);
-            dlg.setVisible(true);
+            new SaleDetailDialog((Frame) SwingUtilities.getWindowAncestor(this), sales.get(row))
+                    .setVisible(true);
         }
     }
+
+    // ── Refresh ───────────────────────────────────────────────────────────────
 
     public void refresh() {
-        tableModel.setRowCount(0);
-        List<Sale> sales = controller.getAll();
-        double totalRevenue = 0;
+        List<Sale> all      = ctrl.getAll();
+        List<Sale> filtered = getFilteredSales();
 
-        for (Sale sale : sales) {
-            int itemCount = sale.getItems().stream().mapToInt(SaleItem::getQuantity).sum();
-            tableModel.addRow(new Object[]{
-                "#" + sale.getId(),
-                sale.getDate().format(DT_FMT),
-                sale.getCustomerName(),
-                sale.getPaymentMethod(),
-                itemCount + " ítem(s)",
-                COP.format(sale.getTotal())
+        model.setRowCount(0);
+        for (Sale s : filtered) {
+            int qty = s.getItems().stream().mapToInt(SaleItem::getQuantity).sum();
+            model.addRow(new Object[]{
+                "#" + s.getId(),
+                s.getDate().format(DT),
+                s.getCustomerName(),
+                s.getPaymentMethod(),
+                qty + " ítem(s)",
+                COP.format(s.getTotal())
             });
-            totalRevenue += sale.getTotal().doubleValue();
         }
 
-        lblTotalSales.setText(sales.size() + " venta(s) registrada(s)");
-        lblTotalRevenue.setText(COP.format(totalRevenue) + " ingresos totales");
+        double grandTotal = all.stream().mapToDouble(s -> s.getTotal().doubleValue()).sum();
+        lblCount.setText(String.valueOf(all.size()));
+        lblTotal.setText(COP.format(grandTotal));
+        lblToday.setText(String.valueOf(SaleDAO.getTodaySalesCount()));
+        lblTodayRev.setText(COP.format(SaleDAO.getTodayRevenue()));
     }
 
-    static class StripedRenderer extends DefaultTableCellRenderer {
-        private static final Color ROW_EVEN = Color.WHITE;
-        private static final Color ROW_ODD  = new Color(248, 245, 255);
+    private List<Sale> getFilteredSales() {
+        String filter = cmbFilter != null ? (String) cmbFilter.getSelectedItem() : "Todas";
+        List<Sale> all = ctrl.getAll();
 
-        @Override
-        public Component getTableCellRendererComponent(JTable t, Object v, boolean sel,
-                                                       boolean focus, int row, int col) {
-            super.getTableCellRendererComponent(t, v, sel, focus, row, col);
-            if (!sel) setBackground(row % 2 == 0 ? ROW_EVEN : ROW_ODD);
-            setBorder(new EmptyBorder(0, 8, 0, 8));
-            return this;
+        switch (filter) {
+            case "Hoy" -> {
+                LocalDate today = LocalDate.now();
+                all.removeIf(s -> !s.getDate().toLocalDate().equals(today));
+            }
+            case "Ayer" -> {
+                LocalDate yesterday = LocalDate.now().minusDays(1);
+                all.removeIf(s -> !s.getDate().toLocalDate().equals(yesterday));
+            }
+            case "Esta semana" -> {
+                LocalDate weekAgo = LocalDate.now().minusDays(7);
+                all.removeIf(s -> s.getDate().toLocalDate().isBefore(weekAgo));
+            }
+            case "Este mes" -> {
+                LocalDate monthAgo = LocalDate.now().minusDays(30);
+                all.removeIf(s -> s.getDate().toLocalDate().isBefore(monthAgo));
+            }
+            case "Por fecha" -> {
+                if (spnFromDate != null && spnToDate != null) {
+                    java.util.Date fromDate = (java.util.Date) spnFromDate.getValue();
+                    java.util.Date toDate   = (java.util.Date) spnToDate.getValue();
+                    LocalDate from = fromDate.toInstant()
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+                    LocalDate to   = toDate.toInstant()
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+                    all.removeIf(s -> {
+                        LocalDate d = s.getDate().toLocalDate();
+                        return d.isBefore(from) || d.isAfter(to);
+                    });
+                }
+            }
         }
+        return all;
     }
 }

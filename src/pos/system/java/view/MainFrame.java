@@ -1,52 +1,44 @@
 package pos.system.java.view;
 
 import pos.system.java.util.ImageUtil;
+import pos.system.java.util.UITheme;
 import pos.system.java.view.panels.*;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 public class MainFrame extends JFrame {
 
-    // Color palette
-    private static final Color SIDEBAR_BG      = new Color(26, 35, 126);
-    private static final Color SIDEBAR_HOVER    = new Color(40, 53, 147);
-    private static final Color SIDEBAR_SELECTED = new Color(57, 73, 171);
-    private static final Color SIDEBAR_ACCENT   = new Color(0, 188, 212);
-    private static final Color HEADER_BG        = new Color(21, 101, 192);
-    private static final Color HEADER_TEXT      = Color.WHITE;
-    private static final Color HEADER_SUB       = new Color(187, 222, 251);
-
     private CardLayout cardLayout;
-    private JPanel contentPanel;
+    private JPanel     contentPanel;
 
     private DashboardPanel dashboardPanel;
-    private ProductPanel productPanel;
-    private SalePanel salePanel;
-    private HistoryPanel historyPanel;
+    private MesasPanel     mesasPanel;
+    private ProductPanel   productPanel;
+    private SalePanel      salePanel;
+    private HistoryPanel   historyPanel;
+    private CajaPanel      cajaPanel;
 
-    private final Map<String, NavButton> navButtons = new HashMap<>();
-    private String currentPanel = "dashboard";
+    private final Map<String, NavItem> navItems = new LinkedHashMap<>();
+    private JLabel lblCurrentPanel;
 
     public MainFrame() {
-        setTitle("Sistema POS — UTS Grupo E194");
+        setTitle("Bar POS — UTS Grupo E194");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1280, 780);
-        setMinimumSize(new Dimension(960, 620));
+        setSize(1380, 820);
+        setMinimumSize(new Dimension(1100, 680));
         setLocationRelativeTo(null);
         initComponents();
     }
 
     private void initComponents() {
         setLayout(new BorderLayout());
-        add(buildHeader(), BorderLayout.NORTH);
+        add(buildHeader(),  BorderLayout.NORTH);
         add(buildSidebar(), BorderLayout.WEST);
         add(buildContent(), BorderLayout.CENTER);
         showPanel("dashboard");
@@ -55,207 +47,259 @@ public class MainFrame extends JFrame {
     // ── Header ────────────────────────────────────────────────────────────────
 
     private JPanel buildHeader() {
-        JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(HEADER_BG);
-        header.setPreferredSize(new Dimension(0, 62));
-        header.setBorder(new EmptyBorder(0, 20, 0, 20));
+        JPanel header = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(UITheme.SIDEBAR_BG);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setColor(UITheme.WARNING);
+                g2.fillRect(0, getHeight() - 3, getWidth(), 3);
+                g2.dispose();
+            }
+        };
+        header.setOpaque(false);
+        header.setPreferredSize(new Dimension(0, 64));
+        header.setBorder(new EmptyBorder(0, 16, 3, 20));
 
-        // Left: title + subtitle
-        JLabel lblTitle = new JLabel("Sistema POS");
-        lblTitle.setForeground(HEADER_TEXT);
-        lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        // Izquierda: nombre app
+        JPanel left = new JPanel(new BorderLayout());
+        left.setOpaque(false);
+        left.setPreferredSize(new Dimension(240, 0));
+        JLabel appName = new JLabel("  🍺  Bar POS Manager");
+        appName.setForeground(Color.WHITE);
+        appName.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        left.add(appName, BorderLayout.CENTER);
 
-        JLabel lblSub = new JLabel("Unidades Tecnológicas de Santander  •  Grupo E194");
-        lblSub.setForeground(HEADER_SUB);
-        lblSub.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        // Centro: breadcrumb
+        lblCurrentPanel = new JLabel("Dashboard");
+        lblCurrentPanel.setForeground(new Color(148, 163, 184));
+        lblCurrentPanel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        JPanel center = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        center.setOpaque(false);
+        JLabel sep = new JLabel("›");
+        sep.setForeground(new Color(71, 85, 105));
+        sep.setFont(new Font("Segoe UI", Font.PLAIN, 18));
+        JLabel homeLink = new JLabel("Bar POS");
+        homeLink.setForeground(new Color(100, 116, 139));
+        homeLink.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        center.add(homeLink);
+        center.add(sep);
+        center.add(lblCurrentPanel);
 
-        JPanel leftPanel = new JPanel();
-        leftPanel.setLayout(new BoxLayout(leftPanel, BoxLayout.Y_AXIS));
-        leftPanel.setOpaque(false);
-        leftPanel.add(Box.createVerticalGlue());
-        leftPanel.add(lblTitle);
-        leftPanel.add(lblSub);
-        leftPanel.add(Box.createVerticalGlue());
+        // Derecha: reloj
+        JLabel clock = new JLabel();
+        clock.setForeground(new Color(148, 163, 184));
+        clock.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        updateClock(clock);
+        new javax.swing.Timer(1000, e -> updateClock(clock)).start();
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        right.setOpaque(false);
+        right.add(clock);
 
-        // Right: clock
-        JLabel lblClock = new JLabel();
-        lblClock.setForeground(HEADER_TEXT);
-        lblClock.setFont(new Font("Segoe UI Semibold", Font.PLAIN, 14));
-        updateClock(lblClock);
-        new Timer(1000, e -> updateClock(lblClock)).start();
-
-        header.add(leftPanel, BorderLayout.WEST);
-        header.add(lblClock, BorderLayout.EAST);
+        header.add(left,   BorderLayout.WEST);
+        header.add(center, BorderLayout.CENTER);
+        header.add(right,  BorderLayout.EAST);
         return header;
     }
 
     private void updateClock(JLabel lbl) {
         lbl.setText(LocalDateTime.now()
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy   HH:mm:ss")));
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy  |  HH:mm:ss")));
     }
 
     // ── Sidebar ───────────────────────────────────────────────────────────────
 
     private JPanel buildSidebar() {
-        JPanel sidebar = new JPanel();
-        sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
-        sidebar.setBackground(SIDEBAR_BG);
-        sidebar.setPreferredSize(new Dimension(230, 0));
+        JPanel sb = new JPanel();
+        sb.setLayout(new BoxLayout(sb, BoxLayout.Y_AXIS));
+        sb.setBackground(UITheme.SIDEBAR_BG);
+        sb.setPreferredSize(new Dimension(240, 0));
 
-        // Logo area
-        JPanel logoArea = new JPanel();
-        logoArea.setOpaque(false);
-        logoArea.setBorder(new EmptyBorder(20, 0, 16, 0));
-        JLabel logoLabel = new JLabel("◉  POS Manager");
-        logoLabel.setForeground(new Color(179, 229, 252));
-        logoLabel.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        logoArea.add(logoLabel);
-        sidebar.add(logoArea);
+        sb.add(Box.createVerticalStrut(8));
 
-        // Separator
-        JPanel sep = new JPanel();
-        sep.setMaximumSize(new Dimension(210, 1));
-        sep.setBackground(new Color(57, 73, 171));
-        sidebar.add(sep);
-        sidebar.add(Box.createVerticalStrut(12));
+        sb.add(sectionLabel("BAR"));
+        addNavItem(sb, "mesas",     "Mesas",       "ic_dashboard.png");
+        addNavItem(sb, "caja",      "Caja",        "ic_save.png");
+        addNavItem(sb, "sales",     "Mostrador",   "ic_compose.png");
 
-        // Section label
-        sidebar.add(sectionLabel("MENÚ PRINCIPAL"));
+        sb.add(Box.createVerticalStrut(8));
 
-        // Nav buttons
-        addNavButton(sidebar, "dashboard", "Dashboard",      "dashboard.png");
-        addNavButton(sidebar, "products",  "Productos",      "list.png");
-        addNavButton(sidebar, "sales",     "Nueva Venta",    "nuevo.png");
-        addNavButton(sidebar, "history",   "Historial",      "search.png");
+        sb.add(sectionLabel("INVENTARIO"));
+        addNavItem(sb, "products",  "Productos",   "ic_products.png");
+        addNavItem(sb, "dashboard", "Dashboard",   "ic_inventory.png");
+        addNavItem(sb, "history",   "Historial",   "ic_history.png");
 
-        sidebar.add(Box.createVerticalGlue());
+        sb.add(Box.createVerticalStrut(12));
 
-        // Bottom info
-        sidebar.add(sectionLabel("INFORMACIÓN"));
-        JLabel ver = new JLabel("  v1.0  —  POO 2026");
-        ver.setForeground(new Color(121, 134, 203));
-        ver.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        ver.setAlignmentX(Component.LEFT_ALIGNMENT);
-        ver.setBorder(new EmptyBorder(4, 18, 20, 0));
-        sidebar.add(ver);
+        sb.add(sectionLabel("INFO"));
+        addInfoItem(sb, "Bar POS v1.0",      "ic_info.png");
+        addInfoItem(sb, "Grupo E194 — UTS",  "ic_help.png");
 
-        return sidebar;
+        sb.add(Box.createVerticalGlue());
+
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 10));
+        footer.setOpaque(false);
+        footer.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+        JLabel ver = new JLabel("POO 2026  •  v2.0.0");
+        ver.setFont(UITheme.small());
+        ver.setForeground(new Color(71, 85, 105));
+        footer.add(ver);
+        sb.add(footer);
+        return sb;
     }
 
     private JLabel sectionLabel(String text) {
-        JLabel lbl = new JLabel(text);
-        lbl.setForeground(new Color(92, 107, 192));
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 10));
-        lbl.setBorder(new EmptyBorder(8, 18, 4, 0));
-        lbl.setAlignmentX(Component.LEFT_ALIGNMENT);
-        return lbl;
+        JLabel l = new JLabel(text);
+        l.setFont(new Font("Segoe UI", Font.BOLD, 10));
+        l.setForeground(new Color(71, 85, 105));
+        l.setBorder(new EmptyBorder(10, 20, 4, 0));
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        l.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+        return l;
     }
 
-    private void addNavButton(JPanel sidebar, String key, String text, String iconFile) {
-        NavButton btn = new NavButton(text, ImageUtil.getIcon(iconFile, 18, 18), key);
-        btn.addMouseListener(new MouseAdapter() {
+    private void addNavItem(JPanel sb, String key, String label, String iconFile) {
+        NavItem item = new NavItem(label, ImageUtil.getIcon(iconFile, 18, 18), key);
+        item.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) { showPanel(key); }
         });
-        navButtons.put(key, btn);
-        sidebar.add(btn);
-        sidebar.add(Box.createVerticalStrut(2));
+        navItems.put(key, item);
+        sb.add(item);
+    }
+
+    private void addInfoItem(JPanel sb, String text, String iconFile) {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 4));
+        row.setOpaque(false);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+        ImageIcon ic = ImageUtil.getIcon(iconFile, 14, 14);
+        if (ic != null) row.add(new JLabel(ic));
+        JLabel lbl = new JLabel(text);
+        lbl.setFont(UITheme.small());
+        lbl.setForeground(new Color(71, 85, 105));
+        row.add(lbl);
+        sb.add(row);
     }
 
     // ── Content ───────────────────────────────────────────────────────────────
 
     private JPanel buildContent() {
-        cardLayout = new CardLayout();
+        cardLayout   = new CardLayout();
         contentPanel = new JPanel(cardLayout);
-        contentPanel.setBackground(new Color(245, 247, 250));
+        contentPanel.setBackground(UITheme.PAGE_BG);
 
         dashboardPanel = new DashboardPanel(this);
+        mesasPanel     = new MesasPanel(this);
         productPanel   = new ProductPanel(this);
         salePanel      = new SalePanel(this);
         historyPanel   = new HistoryPanel(this);
+        cajaPanel      = new CajaPanel(this);
 
         contentPanel.add(dashboardPanel, "dashboard");
+        contentPanel.add(mesasPanel,     "mesas");
         contentPanel.add(productPanel,   "products");
         contentPanel.add(salePanel,      "sales");
         contentPanel.add(historyPanel,   "history");
-
+        contentPanel.add(cajaPanel,      "caja");
         return contentPanel;
     }
 
-    // ── Navigation ────────────────────────────────────────────────────────────
+    // ── Navegación ────────────────────────────────────────────────────────────
 
     public void showPanel(String key) {
-        // Update nav button states
-        navButtons.values().forEach(b -> b.setSelected(false));
-        if (navButtons.containsKey(key)) navButtons.get(key).setSelected(true);
-
-        currentPanel = key;
+        navItems.values().forEach(n -> n.setActive(false));
+        if (navItems.containsKey(key)) navItems.get(key).setActive(true);
         cardLayout.show(contentPanel, key);
 
-        // Refresh data for panel
+        String[] keys  = {"dashboard","mesas","products","sales","history","caja"};
+        String[] names = {"Dashboard","Mesas","Productos","Mostrador","Historial","Caja"};
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i].equals(key)) { lblCurrentPanel.setText(names[i]); break; }
+        }
+
         switch (key) {
-            case "dashboard": dashboardPanel.refresh(); break;
-            case "products":  productPanel.refresh();   break;
-            case "history":   historyPanel.refresh();   break;
+            case "dashboard" -> dashboardPanel.refresh();
+            case "mesas"     -> mesasPanel.refresh();
+            case "products"  -> productPanel.refresh();
+            case "sales"     -> salePanel.refresh();  // resetea a modo MOSTRADOR
+            case "history"   -> historyPanel.refresh();
+            case "caja"      -> cajaPanel.refresh();
         }
     }
 
-    // ── NavButton inner class ─────────────────────────────────────────────────
+    /**
+     * Abre el panel Mostrador en modo MESA para gestionar el pedido de la mesa dada.
+     * No llama salePanel.refresh() para no resetear el modo mesa que se va a configurar.
+     */
+    public void openSaleForMesa(pos.system.java.model.Mesa mesa) {
+        navItems.values().forEach(n -> n.setActive(false));
+        if (navItems.containsKey("sales")) navItems.get("sales").setActive(true);
+        cardLayout.show(contentPanel, "sales");
+        lblCurrentPanel.setText("Mostrador  ›  Mesa " + mesa.getNumber());
+        salePanel.openForMesa(mesa);
+    }
 
-    class NavButton extends JPanel {
-        private boolean selected = false;
-        private final String key;
-        private final JLabel iconLabel;
-        private final JLabel textLabel;
+    // ── NavItem ───────────────────────────────────────────────────────────────
 
-        NavButton(String text, ImageIcon icon, String key) {
-            this.key = key;
-            setLayout(new BorderLayout(10, 0));
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-            setPreferredSize(new Dimension(230, 46));
-            setBackground(SIDEBAR_BG);
-            setBorder(new EmptyBorder(0, 18, 0, 18));
+    class NavItem extends JPanel {
+        private boolean active  = false;
+        private boolean hovered = false;
+        private final JLabel iconLbl;
+        private final JLabel textLbl;
+        private final JPanel accentBar;
+
+        NavItem(String text, ImageIcon icon, String key) {
+            setLayout(new BorderLayout(0, 0));
+            setOpaque(false);
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
+            setPreferredSize(new Dimension(240, 48));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setOpaque(true);
 
-            // Accent strip (left edge)
-            JPanel strip = new JPanel();
-            strip.setPreferredSize(new Dimension(4, 0));
-            strip.setBackground(SIDEBAR_BG);
-            add(strip, BorderLayout.WEST);
+            accentBar = new JPanel();
+            accentBar.setPreferredSize(new Dimension(4, 0));
+            accentBar.setBackground(UITheme.SIDEBAR_BG);
+            add(accentBar, BorderLayout.WEST);
 
-            iconLabel = new JLabel(icon);
-            iconLabel.setPreferredSize(new Dimension(22, 22));
-
-            textLabel = new JLabel(text);
-            textLabel.setForeground(new Color(187, 222, 251));
-            textLabel.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-
-            JPanel inner = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+            JPanel inner = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
             inner.setOpaque(false);
-            inner.add(iconLabel);
-            inner.add(textLabel);
+            inner.setBorder(new EmptyBorder(0, 10, 0, 0));
+
+            iconLbl = new JLabel(icon);
+            iconLbl.setPreferredSize(new Dimension(20, 20));
+
+            textLbl = new JLabel(text);
+            textLbl.setForeground(UITheme.SIDEBAR_TXT);
+            textLbl.setFont(UITheme.body());
+
+            inner.add(iconLbl);
+            inner.add(textLbl);
             add(inner, BorderLayout.CENTER);
 
             addMouseListener(new MouseAdapter() {
-                @Override public void mouseEntered(MouseEvent e) {
-                    if (!selected) setBackground(SIDEBAR_HOVER);
-                    repaint();
-                }
-                @Override public void mouseExited(MouseEvent e) {
-                    if (!selected) setBackground(SIDEBAR_BG);
-                    repaint();
-                }
+                @Override public void mouseEntered(MouseEvent e) { hovered = true;  repaint(); }
+                @Override public void mouseExited (MouseEvent e) { hovered = false; repaint(); }
             });
         }
 
-        public void setSelected(boolean sel) {
-            this.selected = sel;
-            setBackground(sel ? SIDEBAR_SELECTED : SIDEBAR_BG);
-            textLabel.setForeground(sel ? Color.WHITE : new Color(187, 222, 251));
-            textLabel.setFont(new Font("Segoe UI", sel ? Font.BOLD : Font.PLAIN, 14));
-            // Color accent strip
-            Component strip = getComponent(0);
-            ((JPanel) strip).setBackground(sel ? SIDEBAR_ACCENT : SIDEBAR_SELECTED);
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            if (active) {
+                g2.setColor(UITheme.SIDEBAR_ACTIVE);
+            } else if (hovered) {
+                g2.setColor(UITheme.SIDEBAR_HOVER);
+            } else {
+                g2.setColor(UITheme.SIDEBAR_BG);
+            }
+            g2.fillRect(0, 0, getWidth(), getHeight());
+            g2.dispose();
+            super.paintComponent(g);
+        }
+
+        public void setActive(boolean a) {
+            this.active = a;
+            textLbl.setForeground(a ? Color.WHITE : UITheme.SIDEBAR_TXT);
+            textLbl.setFont(a ? UITheme.bold() : UITheme.body());
+            accentBar.setBackground(a ? UITheme.WARNING : UITheme.SIDEBAR_BG);
             repaint();
         }
     }

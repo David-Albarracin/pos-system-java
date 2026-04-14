@@ -2,6 +2,8 @@ package pos.system.java.view.panels;
 
 import pos.system.java.dao.ProductDAO;
 import pos.system.java.dao.SaleDAO;
+import pos.system.java.util.ImageUtil;
+import pos.system.java.util.UITheme;
 import pos.system.java.view.MainFrame;
 
 import javax.swing.*;
@@ -15,172 +17,193 @@ public class DashboardPanel extends JPanel {
     private static final NumberFormat COP = NumberFormat.getCurrencyInstance(new Locale("es", "CO"));
 
     private final MainFrame mainFrame;
-    private JLabel lblTotalProducts;
+
+    private JLabel lblProducts;
     private JLabel lblLowStock;
-    private JLabel lblTodaySales;
-    private JLabel lblTodayRevenue;
+    private JLabel lblSalesToday;
+    private JLabel lblRevenue;
 
     public DashboardPanel(MainFrame mainFrame) {
         this.mainFrame = mainFrame;
-        setBackground(new Color(245, 247, 250));
+        setBackground(UITheme.PAGE_BG);
         setLayout(new BorderLayout());
         initComponents();
     }
 
     private void initComponents() {
-        // Page title
-        JPanel titleBar = createTitleBar();
-        add(titleBar, BorderLayout.NORTH);
+        add(UITheme.pageTitleBar("Dashboard", "Resumen general del sistema"), BorderLayout.NORTH);
 
-        // Main content
-        JPanel content = new JPanel(new BorderLayout());
-        content.setOpaque(false);
-        content.setBorder(new EmptyBorder(24, 24, 24, 24));
+        JPanel body = new JPanel(new BorderLayout(0, 24));
+        body.setOpaque(false);
+        body.setBorder(new EmptyBorder(24, 24, 24, 24));
 
-        // Stats cards row
-        JPanel cardsPanel = new JPanel(new GridLayout(1, 4, 16, 0));
-        cardsPanel.setOpaque(false);
+        // Stat cards
+        body.add(buildStatsRow(), BorderLayout.NORTH);
 
-        lblTotalProducts = new JLabel("0");
-        lblLowStock      = new JLabel("0");
-        lblTodaySales    = new JLabel("0");
-        lblTodayRevenue  = new JLabel("$0");
+        // Lower: quick actions + footer info
+        JPanel lower = new JPanel(new BorderLayout(0, 16));
+        lower.setOpaque(false);
+        lower.add(buildQuickActions(), BorderLayout.NORTH);
+        lower.add(buildFooter(),       BorderLayout.SOUTH);
+        body.add(lower, BorderLayout.CENTER);
 
-        cardsPanel.add(createStatCard("Total Productos",  lblTotalProducts,
-                new Color(21, 101, 192), new Color(227, 242, 253), "list.png"));
-        cardsPanel.add(createStatCard("Stock Bajo (≤5)",  lblLowStock,
-                new Color(183, 28, 28),  new Color(255, 235, 238), "info.png"));
-        cardsPanel.add(createStatCard("Ventas de Hoy",    lblTodaySales,
-                new Color(27, 94, 32),   new Color(232, 245, 233), "nuevo.png"));
-        cardsPanel.add(createStatCard("Ingresos de Hoy",  lblTodayRevenue,
-                new Color(74, 20, 140),  new Color(243, 229, 245), "update.png"));
-
-        content.add(cardsPanel, BorderLayout.NORTH);
-
-        // Quick actions
-        JPanel actionsPanel = new JPanel(new BorderLayout());
-        actionsPanel.setOpaque(false);
-        actionsPanel.setBorder(new EmptyBorder(24, 0, 0, 0));
-
-        JLabel lblActions = new JLabel("Acciones Rápidas");
-        lblActions.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        lblActions.setForeground(new Color(55, 71, 79));
-        lblActions.setBorder(new EmptyBorder(0, 0, 12, 0));
-        actionsPanel.add(lblActions, BorderLayout.NORTH);
-
-        JPanel actionButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        actionButtons.setOpaque(false);
-
-        JButton btnNewSale    = createActionButton("Nueva Venta",     new Color(46, 125, 50),  "nuevo.png");
-        JButton btnProducts   = createActionButton("Gestionar Prod.", new Color(21, 101, 192), "list.png");
-        JButton btnHistory    = createActionButton("Ver Historial",   new Color(81, 45, 168),  "search.png");
-
-        btnNewSale.addActionListener(e  -> mainFrame.showPanel("sales"));
-        btnProducts.addActionListener(e -> mainFrame.showPanel("products"));
-        btnHistory.addActionListener(e  -> mainFrame.showPanel("history"));
-
-        actionButtons.add(btnNewSale);
-        actionButtons.add(btnProducts);
-        actionButtons.add(btnHistory);
-        actionsPanel.add(actionButtons, BorderLayout.CENTER);
-
-        content.add(actionsPanel, BorderLayout.CENTER);
-
-        // Info footer
-        JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        footer.setOpaque(false);
-        JLabel lblFooter = new JLabel(
-                "Sistema POS  —  Programación Orientada a Objetos  —  UTS  —  Grupo E194");
-        lblFooter.setFont(new Font("Segoe UI", Font.ITALIC, 11));
-        lblFooter.setForeground(new Color(158, 158, 158));
-        footer.add(lblFooter);
-        content.add(footer, BorderLayout.SOUTH);
-
-        add(content, BorderLayout.CENTER);
+        add(body, BorderLayout.CENTER);
         refresh();
     }
 
-    private JPanel createTitleBar() {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 20, 14));
-        bar.setBackground(Color.WHITE);
-        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(224, 224, 224)));
-        JLabel lbl = new JLabel("Dashboard");
-        lbl.setFont(new Font("Segoe UI", Font.BOLD, 20));
-        lbl.setForeground(new Color(33, 33, 33));
-        bar.add(lbl);
-        return bar;
+    // ── Stat cards ────────────────────────────────────────────────────────────
+
+    private JPanel buildStatsRow() {
+        JPanel row = new JPanel(new GridLayout(1, 4, 16, 0));
+        row.setOpaque(false);
+        row.setPreferredSize(new Dimension(0, 140));
+
+        lblProducts  = new JLabel("0");
+        lblLowStock  = new JLabel("0");
+        lblSalesToday = new JLabel("0");
+        lblRevenue   = new JLabel("$0");
+
+        row.add(statCard("Total Productos",   lblProducts,
+                UITheme.PRIMARY,    UITheme.PRIMARY_BG,  "ic_products.png",
+                "productos en catálogo"));
+        row.add(statCard("Stock Bajo (≤ 5)",  lblLowStock,
+                UITheme.WARNING,    UITheme.WARNING_BG,  "ic_inventory.png",
+                "productos con bajo stock"));
+        row.add(statCard("Ventas de Hoy",     lblSalesToday,
+                UITheme.SUCCESS,    UITheme.SUCCESS_BG,  "ic_compose.png",
+                "ventas registradas hoy"));
+        row.add(statCard("Ingresos de Hoy",   lblRevenue,
+                UITheme.PURPLE,     UITheme.PURPLE_BG,   "ic_save.png",
+                "ingresos generados hoy"));
+        return row;
     }
 
-    private JPanel createStatCard(String title, JLabel valueLabel,
-                                  Color iconColor, Color bgColor, String iconFile) {
-        JPanel card = new JPanel() {
+    private JPanel statCard(String title, JLabel valueLabel,
+                             Color accent, Color bg, String iconFile, String sub) {
+        JPanel outer = new JPanel(new BorderLayout()) {
             @Override protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(Color.WHITE);
-                g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
-                g2.setColor(new Color(0, 0, 0, 18));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 12, 12);
+                // Shadow
+                for (int i = 4; i >= 1; i--) {
+                    g2.setColor(new Color(0, 0, 0, 4 * i));
+                    g2.fillRoundRect(i, i + 1, getWidth() - i * 2, getHeight() - i * 2, 14, 14);
+                }
+                // Card body
+                g2.setColor(UITheme.CARD_BG);
+                g2.fillRoundRect(0, 0, getWidth() - 5, getHeight() - 5, 14, 14);
+                // Left accent bar
+                g2.setColor(accent);
+                g2.fillRoundRect(0, 0, 6, getHeight() - 5, 6, 6);
+                // Border
+                g2.setColor(UITheme.BORDER);
+                g2.drawRoundRect(0, 0, getWidth() - 5, getHeight() - 5, 14, 14);
                 g2.dispose();
             }
+            @Override public boolean isOpaque() { return false; }
         };
-        card.setLayout(new BorderLayout());
-        card.setOpaque(false);
-        card.setBorder(new EmptyBorder(20, 20, 20, 20));
-        card.setPreferredSize(new Dimension(0, 140));
+        outer.setOpaque(false);
+        outer.setBorder(new EmptyBorder(16, 20, 16, 16));
 
-        // Color accent strip on left
-        JPanel strip = new JPanel();
-        strip.setBackground(iconColor);
-        strip.setPreferredSize(new Dimension(5, 0));
-        card.add(strip, BorderLayout.WEST);
+        // Icon circle on the right
+        JPanel iconCircle = new JPanel() {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(bg);
+                g2.fillOval(0, 0, getWidth() - 1, getHeight() - 1);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+            @Override public boolean isOpaque() { return false; }
+        };
+        iconCircle.setPreferredSize(new Dimension(48, 48));
+        iconCircle.setLayout(new GridBagLayout());
+        iconCircle.setOpaque(false);
+        ImageIcon ic = ImageUtil.getIcon(iconFile, 24, 24);
+        if (ic != null) iconCircle.add(new JLabel(ic));
 
-        JPanel inner = new JPanel(new BorderLayout(0, 8));
-        inner.setOpaque(false);
-        inner.setBorder(new EmptyBorder(0, 12, 0, 0));
+        // Text area
+        JPanel textArea = new JPanel();
+        textArea.setLayout(new BoxLayout(textArea, BoxLayout.Y_AXIS));
+        textArea.setOpaque(false);
 
         JLabel lblTitle = new JLabel(title);
-        lblTitle.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        lblTitle.setForeground(new Color(120, 144, 156));
+        lblTitle.setFont(UITheme.small());
+        lblTitle.setForeground(UITheme.TXT_MUTED);
 
-        valueLabel.setFont(new Font("Segoe UI", Font.BOLD, 32));
-        valueLabel.setForeground(iconColor);
+        valueLabel.setFont(UITheme.num());
+        valueLabel.setForeground(accent);
 
-        inner.add(lblTitle, BorderLayout.NORTH);
-        inner.add(valueLabel, BorderLayout.CENTER);
-        card.add(inner, BorderLayout.CENTER);
+        JLabel lblSub = new JLabel(sub);
+        lblSub.setFont(UITheme.small());
+        lblSub.setForeground(UITheme.TXT_MUTED);
 
+        textArea.add(lblTitle);
+        textArea.add(Box.createVerticalStrut(4));
+        textArea.add(valueLabel);
+        textArea.add(Box.createVerticalStrut(2));
+        textArea.add(lblSub);
+
+        outer.add(textArea,   BorderLayout.CENTER);
+        outer.add(iconCircle, BorderLayout.EAST);
+        return outer;
+    }
+
+    // ── Acciones rápidas ──────────────────────────────────────────────────────
+
+    private JPanel buildQuickActions() {
+        JPanel card = UITheme.card();
+        card.setLayout(new BorderLayout(0, 16));
+        card.setBorder(new EmptyBorder(20, 20, 20, 20));
+
+        JLabel title = new JLabel("Acciones Rápidas");
+        title.setFont(UITheme.h2());
+        title.setForeground(UITheme.TXT_H);
+
+        JPanel btns = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        btns.setOpaque(false);
+
+        JButton bSale = UITheme.btnSuccess("Nueva Venta",     ImageUtil.getIcon("ic_compose.png", 16, 16));
+        JButton bProd = UITheme.btnPrimary("Ver Productos",   ImageUtil.getIcon("ic_products.png", 16, 16));
+        JButton bHist = UITheme.btnPurple ("Ver Historial",   ImageUtil.getIcon("ic_history.png", 16, 16));
+
+        bSale.setPreferredSize(new Dimension(160, 38));
+        bProd.setPreferredSize(new Dimension(160, 38));
+        bHist.setPreferredSize(new Dimension(160, 38));
+
+        bSale.addActionListener(e -> mainFrame.showPanel("sales"));
+        bProd.addActionListener(e -> mainFrame.showPanel("products"));
+        bHist.addActionListener(e -> mainFrame.showPanel("history"));
+
+        btns.add(bSale);
+        btns.add(bProd);
+        btns.add(bHist);
+
+        card.add(title, BorderLayout.NORTH);
+        card.add(btns,  BorderLayout.CENTER);
         return card;
     }
 
-    private JButton createActionButton(String text, Color color, String iconFile) {
-        JButton btn = new JButton(text, ImageUtil.getIcon(iconFile, 18, 18));
-        btn.setBackground(color);
-        btn.setForeground(Color.WHITE);
-        btn.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        btn.setBorderPainted(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setPreferredSize(new Dimension(175, 42));
-        btn.setIconTextGap(8);
-        return btn;
+    // ── Footer informativo ────────────────────────────────────────────────────
+
+    private JPanel buildFooter() {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        panel.setOpaque(false);
+        JLabel lbl = new JLabel(
+                "Sistema POS  ·  Programación Orientada a Objetos  ·  UTS Bucaramanga  ·  Grupo E194  ·  2026");
+        lbl.setFont(UITheme.small());
+        lbl.setForeground(new Color(148, 163, 184));
+        panel.add(lbl);
+        return panel;
     }
 
-    private ImageIcon getIcon(String file, int w, int h) {
-        return pos.system.java.util.ImageUtil.getIcon(file, w, h);
-    }
+    // ── Refresh ───────────────────────────────────────────────────────────────
 
     public void refresh() {
-        lblTotalProducts.setText(String.valueOf(ProductDAO.countTotal()));
+        lblProducts.setText(String.valueOf(ProductDAO.countTotal()));
         lblLowStock.setText(String.valueOf(ProductDAO.countLowStock(5)));
-        lblTodaySales.setText(String.valueOf(SaleDAO.getTodaySalesCount()));
-        lblTodayRevenue.setText(COP.format(SaleDAO.getTodayRevenue()));
-    }
-
-    // Inner helper to avoid full qualification
-    private static class ImageUtil {
-        static ImageIcon getIcon(String file, int w, int h) {
-            return pos.system.java.util.ImageUtil.getIcon(file, w, h);
-        }
+        lblSalesToday.setText(String.valueOf(SaleDAO.getTodaySalesCount()));
+        lblRevenue.setText(COP.format(SaleDAO.getTodayRevenue()));
     }
 }
