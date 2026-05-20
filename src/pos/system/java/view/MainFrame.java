@@ -1,6 +1,7 @@
 package pos.system.java.view;
 
 import pos.system.java.util.ImageUtil;
+import pos.system.java.util.Session;
 import pos.system.java.util.UITheme;
 import pos.system.java.view.panels.*;
 
@@ -25,15 +26,29 @@ public class MainFrame extends JFrame {
     private CajaPanel      cajaPanel;
 
     private final Map<String, NavItem> navItems = new LinkedHashMap<>();
+    /** key → nombre visible en breadcrumb. Construido una vez. */
+    private final Map<String, String> panelNames = new HashMap<>();
     private JLabel lblCurrentPanel;
+    private javax.swing.Timer clockTimer;
 
     public MainFrame() {
-        setTitle("Bar POS — UTS Grupo E194");
+        setTitle("Bar POS — UTS Grupo E194  ·  " + Session.displayName());
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1380, 820);
         setMinimumSize(new Dimension(1100, 680));
         setLocationRelativeTo(null);
+        panelNames.put("dashboard", "Dashboard");
+        panelNames.put("mesas",     "Mesas");
+        panelNames.put("products",  "Productos");
+        panelNames.put("sales",     "Mostrador");
+        panelNames.put("history",   "Historial");
+        panelNames.put("caja",      "Caja");
         initComponents();
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent e) {
+                if (clockTimer != null) clockTimer.stop();
+            }
+        });
     }
 
     private void initComponents() {
@@ -86,20 +101,113 @@ public class MainFrame extends JFrame {
         center.add(sep);
         center.add(lblCurrentPanel);
 
-        // Derecha: reloj
+        // Derecha: reloj + usuario + logout
         JLabel clock = new JLabel();
         clock.setForeground(new Color(148, 163, 184));
         clock.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         updateClock(clock);
-        new javax.swing.Timer(1000, e -> updateClock(clock)).start();
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        clockTimer = new javax.swing.Timer(1000, e -> updateClock(clock));
+        clockTimer.start();
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 14, 0));
         right.setOpaque(false);
         right.add(clock);
+        right.add(buildSeparator());
+        right.add(buildUserPill());
+        right.add(buildLogoutButton());
 
         header.add(left,   BorderLayout.WEST);
         header.add(center, BorderLayout.CENTER);
         header.add(right,  BorderLayout.EAST);
         return header;
+    }
+
+    private JComponent buildSeparator() {
+        JPanel sep = new JPanel();
+        sep.setOpaque(false);
+        sep.setPreferredSize(new Dimension(1, 28));
+        sep.setBackground(new Color(51, 65, 85));
+        sep.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, new Color(51, 65, 85)));
+        return sep;
+    }
+
+    private JComponent buildUserPill() {
+        String initial = Session.displayName().substring(0, 1).toUpperCase();
+        JPanel pill = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        pill.setOpaque(false);
+
+        JLabel avatar = new JLabel(initial, SwingConstants.CENTER) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(UITheme.PRIMARY);
+                g2.fillOval(0, 0, getWidth() - 1, getHeight() - 1);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+            @Override public boolean isOpaque() { return false; }
+        };
+        avatar.setPreferredSize(new Dimension(30, 30));
+        avatar.setForeground(Color.WHITE);
+        avatar.setFont(new Font("Segoe UI", Font.BOLD, 13));
+
+        JPanel txt = new JPanel();
+        txt.setOpaque(false);
+        txt.setLayout(new BoxLayout(txt, BoxLayout.Y_AXIS));
+        JLabel name = new JLabel(Session.displayName());
+        name.setForeground(Color.WHITE);
+        name.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        JLabel role = new JLabel(Session.roleLabel());
+        role.setForeground(new Color(148, 163, 184));
+        role.setFont(new Font("Segoe UI", Font.PLAIN, 10));
+        txt.add(name);
+        txt.add(role);
+
+        pill.add(avatar);
+        pill.add(txt);
+        return pill;
+    }
+
+    private JComponent buildLogoutButton() {
+        JButton btn = new JButton("Salir", ImageUtil.getIcon("ic_exit.png", 14, 14)) {
+            boolean ov = false;
+            { addMouseListener(new MouseAdapter() {
+                @Override public void mouseEntered(MouseEvent e) { ov = true;  repaint(); }
+                @Override public void mouseExited (MouseEvent e) { ov = false; repaint(); }
+            }); }
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(ov ? UITheme.DANGER : new Color(51, 65, 85));
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+            @Override public boolean isOpaque() { return false; }
+        };
+        btn.setForeground(Color.WHITE);
+        btn.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btn.setBorder(new EmptyBorder(6, 12, 6, 12));
+        btn.setIconTextGap(6);
+        btn.addActionListener(e -> doLogout());
+        return btn;
+    }
+
+    private void doLogout() {
+        int r = JOptionPane.showConfirmDialog(this,
+                "¿Cerrar sesión de " + Session.displayName() + "?",
+                "Cerrar sesión", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (r != JOptionPane.YES_OPTION) return;
+        Session.clear();
+        if (clockTimer != null) clockTimer.stop();
+        // No salir de la app: volver al login
+        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        dispose();
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
     }
 
     private void updateClock(JLabel lbl) {
@@ -160,9 +268,10 @@ public class MainFrame extends JFrame {
 
     private void addNavItem(JPanel sb, String key, String label, String iconFile) {
         NavItem item = new NavItem(label, ImageUtil.getIcon(iconFile, 18, 18), key);
-        item.addMouseListener(new MouseAdapter() {
+        MouseAdapter click = new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) { showPanel(key); }
-        });
+        };
+        UITheme.addRecursiveMouseListener(item, click);
         navItems.put(key, item);
         sb.add(item);
     }
@@ -207,14 +316,12 @@ public class MainFrame extends JFrame {
 
     public void showPanel(String key) {
         navItems.values().forEach(n -> n.setActive(false));
-        if (navItems.containsKey(key)) navItems.get(key).setActive(true);
+        NavItem item = navItems.get(key);
+        if (item != null) item.setActive(true);
         cardLayout.show(contentPanel, key);
 
-        String[] keys  = {"dashboard","mesas","products","sales","history","caja"};
-        String[] names = {"Dashboard","Mesas","Productos","Mostrador","Historial","Caja"};
-        for (int i = 0; i < keys.length; i++) {
-            if (keys[i].equals(key)) { lblCurrentPanel.setText(names[i]); break; }
-        }
+        String name = panelNames.get(key);
+        if (name != null) lblCurrentPanel.setText(name);
 
         switch (key) {
             case "dashboard" -> dashboardPanel.refresh();
@@ -242,7 +349,6 @@ public class MainFrame extends JFrame {
 
     class NavItem extends JPanel {
         private boolean active  = false;
-        private boolean hovered = false;
         private final JLabel iconLbl;
         private final JLabel textLbl;
         private final JPanel accentBar;
@@ -273,23 +379,12 @@ public class MainFrame extends JFrame {
             inner.add(iconLbl);
             inner.add(textLbl);
             add(inner, BorderLayout.CENTER);
-
-            addMouseListener(new MouseAdapter() {
-                @Override public void mouseEntered(MouseEvent e) { hovered = true;  repaint(); }
-                @Override public void mouseExited (MouseEvent e) { hovered = false; repaint(); }
-            });
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
-            if (active) {
-                g2.setColor(UITheme.SIDEBAR_ACTIVE);
-            } else if (hovered) {
-                g2.setColor(UITheme.SIDEBAR_HOVER);
-            } else {
-                g2.setColor(UITheme.SIDEBAR_BG);
-            }
+            g2.setColor(active ? UITheme.SIDEBAR_ACTIVE : UITheme.SIDEBAR_BG);
             g2.fillRect(0, 0, getWidth(), getHeight());
             g2.dispose();
             super.paintComponent(g);

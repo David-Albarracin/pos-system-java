@@ -107,6 +107,21 @@ public final class UITheme {
         return b;
     }
 
+    // ── Helper: propagar MouseListener a todos los descendientes ──────────────
+    /**
+     * Registra el mismo MouseListener en c y todos sus descendientes.
+     * Útil para tarjetas con hijos (labels, iconos) que rompen el hover
+     * porque AWT dispatcha enter/exit por componente, no por jerarquía.
+     */
+    public static void addRecursiveMouseListener(Component c, MouseListener ml) {
+        c.addMouseListener(ml);
+        if (c instanceof Container cc) {
+            for (Component child : cc.getComponents()) {
+                addRecursiveMouseListener(child, ml);
+            }
+        }
+    }
+
     // ── Card con sombra ───────────────────────────────────────────────────────
     public static JPanel card() {
         JPanel p = new JPanel() {

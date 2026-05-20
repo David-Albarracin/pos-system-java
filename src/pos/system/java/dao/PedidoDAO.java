@@ -185,6 +185,32 @@ public class PedidoDAO {
         return sale;
     }
 
+    // ── Recuperación: liberar pedidos abiertos sin ítems ──────────────────────
+
+    /**
+     * Cancela pedidos ABIERTO/CUENTA_ENVIADA que no tengan ítems y libera la mesa.
+     * Útil al arrancar la app para sanear estado inconsistente.
+     * @return cantidad de pedidos liberados.
+     */
+    public static int releaseEmptyOpenPedidos() {
+        String sql = """
+            SELECT p.id AS pid, p.mesa_id AS mid FROM pedidos p
+            WHERE p.status != 'CERRADO'
+            AND NOT EXISTS (SELECT 1 FROM pedido_items WHERE pedido_id = p.id)
+            """;
+        List<int[]> toRelease = new ArrayList<>();
+        try (Statement st = conn().createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) toRelease.add(new int[]{ rs.getInt("pid"), rs.getInt("mid") });
+        } catch (SQLException ignored) { return 0; }
+
+        int count = 0;
+        for (int[] r : toRelease) {
+            try { cancelPedido(r[0], r[1]); count++; } catch (Exception ignored) {}
+        }
+        return count;
+    }
+
     // ── Cancelar pedido ───────────────────────────────────────────────────────
 
     public static void cancelPedido(int pedidoId, int mesaId) {

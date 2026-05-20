@@ -1,12 +1,11 @@
 package pos.system.java;
 
 import pos.system.java.dao.DatabaseManager;
-import pos.system.java.dao.MesaDAO;
+import pos.system.java.dao.PedidoDAO;
 import pos.system.java.dao.ProductDAO;
 import pos.system.java.model.Category;
-import pos.system.java.model.Mesa;
 import pos.system.java.model.Product;
-import pos.system.java.view.MainFrame;
+import pos.system.java.view.LoginFrame;
 
 import javax.swing.*;
 import java.math.BigDecimal;
@@ -27,7 +26,8 @@ public class PosSystemJava {
     public static void main(String[] args) {
         configureLookAndFeel();
 
-        // Inicializar BD (crea archivo y tablas si no existen)
+        // Inicializar BD (crea archivo y tablas si no existen).
+        // DatabaseManager también siembra: 8 mesas por defecto + usuario admin.
         DatabaseManager.getInstance();
 
         // Cargar datos de muestra la primera vez
@@ -35,19 +35,14 @@ public class PosSystemJava {
             loadBarProducts();
         }
 
-        // Crear mesas por defecto si no existen
-        if (MesaDAO.findAll().isEmpty()) {
-            loadDefaultMesas(8);
-        }
+        // Sanear estado: cualquier pedido abierto sin ítems se libera (mesas → LIBRE)
+        PedidoDAO.releaseEmptyOpenPedidos();
 
         // Cerrar BD al salir
         Runtime.getRuntime().addShutdownHook(new Thread(() ->
                 DatabaseManager.getInstance().close()));
 
-        SwingUtilities.invokeLater(() -> {
-            MainFrame frame = new MainFrame();
-            frame.setVisible(true);
-        });
+        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
     }
 
     // ── Look & Feel ───────────────────────────────────────────────────────────
@@ -175,14 +170,4 @@ public class PosSystemJava {
                 new BigDecimal("35000"), 999, comida, "COM-003"));
     }
 
-    // ── Mesas por defecto ─────────────────────────────────────────────────────
-
-    private static void loadDefaultMesas(int count) {
-        // Capacidades variadas para el bar
-        int[] capacidades = {2, 2, 4, 4, 4, 6, 6, 8};
-        for (int i = 1; i <= count; i++) {
-            int cap = i <= capacidades.length ? capacidades[i - 1] : 4;
-            MesaDAO.save(new Mesa(0, i, cap, Mesa.Status.LIBRE, null));
-        }
-    }
 }

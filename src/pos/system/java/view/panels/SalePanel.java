@@ -212,6 +212,18 @@ public class SalePanel extends JPanel {
         }
         gridPanel.revalidate();
         gridPanel.repaint();
+
+        // Forzar repaint del viewport y scroll al inicio para evitar
+        // residuos visuales (imágenes "fantasma") al cambiar de categoría.
+        SwingUtilities.invokeLater(() -> {
+            JViewport vp = (JViewport) SwingUtilities.getAncestorOfClass(
+                    JViewport.class, gridPanel);
+            if (vp != null) {
+                vp.setViewPosition(new Point(0, 0));
+                vp.revalidate();
+                vp.repaint();
+            }
+        });
     }
 
     private boolean matchesCategory(Product p) {
@@ -223,16 +235,15 @@ public class SalePanel extends JPanel {
     // ── Tarjeta de producto ───────────────────────────────────────────────────
 
     private JPanel buildProductCard(Product p) {
-        boolean[] hovered = {false};
         JPanel card = new JPanel(new BorderLayout(0, 4)) {
             @Override protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setColor(new Color(0, 0, 0, 10));
                 g2.fillRoundRect(2, 3, getWidth()-2, getHeight()-2, 10, 10);
-                g2.setColor(hovered[0] ? UITheme.PRIMARY_BG : UITheme.CARD_BG);
+                g2.setColor(UITheme.CARD_BG);
                 g2.fillRoundRect(0, 0, getWidth()-4, getHeight()-4, 10, 10);
-                g2.setColor(hovered[0] ? UITheme.PRIMARY : UITheme.BORDER);
+                g2.setColor(UITheme.BORDER);
                 g2.drawRoundRect(0, 0, getWidth()-5, getHeight()-5, 10, 10);
                 g2.dispose();
                 super.paintComponent(g);
@@ -265,11 +276,10 @@ public class SalePanel extends JPanel {
         nameL.setHorizontalAlignment(SwingConstants.CENTER);
         card.add(nameL, BorderLayout.SOUTH);
 
-        card.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { hovered[0] = true;  card.repaint(); }
-            @Override public void mouseExited (MouseEvent e) { hovered[0] = false; card.repaint(); }
+        MouseAdapter click = new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) { addToCart(p); }
-        });
+        };
+        UITheme.addRecursiveMouseListener(card, click);
         return card;
     }
 
@@ -751,6 +761,7 @@ public class SalePanel extends JPanel {
     }
 
     private void backToMesas() {
+        releaseEmptyMesaIfNeeded();
         currentMesa   = null;
         currentPedido = null;
         current = new Sale();
@@ -758,6 +769,20 @@ public class SalePanel extends JPanel {
         updateButtonCard();
         refreshCart();
         mainFrame.showPanel("mesas");
+    }
+
+    /**
+     * Si la mesa actual quedó con un pedido sin ítems y no está en CUENTA_ENVIADA,
+     * lo cancela y libera la mesa. Evita el estado "mesa OCUPADA sin items".
+     */
+    private void releaseEmptyMesaIfNeeded() {
+        if (currentMesa == null || currentPedido == null) return;
+        if (currentPedido.getStatus() == Pedido.Status.CUENTA_ENVIADA) return;
+        if (currentPedido.getItems() == null || currentPedido.getItems().isEmpty()) {
+            try {
+                mesaCtrl.cancelPedido(currentPedido.getId(), currentMesa.getId());
+            } catch (Exception ignored) {}
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -825,7 +850,9 @@ public class SalePanel extends JPanel {
     // ── Refresh desde MainFrame (nav barra lateral → resetear a MOSTRADOR) ────
 
     public void refresh() {
-        // Al navegar al panel via sidebar, volver a modo MOSTRADOR
+        // Al navegar al panel via sidebar, volver a modo MOSTRADOR.
+        // Si veníamos de una mesa abierta sin items, liberarla antes de resetear.
+        releaseEmptyMesaIfNeeded();
         currentMesa   = null;
         currentPedido = null;
         current = new Sale();

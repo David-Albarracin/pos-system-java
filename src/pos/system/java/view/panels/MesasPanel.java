@@ -134,8 +134,6 @@ public class MesasPanel extends JPanel {
             case CUENTA_PENDIENTE -> "● CUENTA";
         };
 
-        boolean[] hovered = {false};
-
         JPanel card = new JPanel(new BorderLayout(0, 6)) {
             @Override protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
@@ -145,8 +143,7 @@ public class MesasPanel extends JPanel {
                     g2.setColor(new Color(0, 0, 0, 5 * i));
                     g2.fillRoundRect(i, i + 1, getWidth() - i * 2, getHeight() - i * 2, 14, 14);
                 }
-                Color fill = hovered[0] ? bg.darker() : bg;
-                g2.setColor(fill);
+                g2.setColor(bg);
                 g2.fillRoundRect(0, 0, getWidth()-4, getHeight()-4, 14, 14);
                 g2.setColor(accent);
                 g2.setStroke(new BasicStroke(2));
@@ -193,14 +190,10 @@ public class MesasPanel extends JPanel {
         center.add(Box.createVerticalGlue());
         card.add(center, BorderLayout.CENTER);
 
-        // Hover y clic
-        card.addMouseListener(new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent e) { hovered[0] = true;  card.repaint(); }
-            @Override public void mouseExited (MouseEvent e) { hovered[0] = false; card.repaint(); }
-            @Override public void mouseClicked(MouseEvent e) {
-                openMesa(mesa);
-            }
-        });
+        MouseAdapter click = new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) { openMesa(mesa); }
+        };
+        UITheme.addRecursiveMouseListener(card, click);
         return card;
     }
 

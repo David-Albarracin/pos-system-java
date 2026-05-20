@@ -1,7 +1,9 @@
 package pos.system.java.view.panels;
 
 import pos.system.java.controller.CajaController;
+import pos.system.java.dao.MesaDAO;
 import pos.system.java.model.CajaSession;
+import pos.system.java.model.Mesa;
 import pos.system.java.util.ImageUtil;
 import pos.system.java.util.UITheme;
 import pos.system.java.view.MainFrame;
@@ -213,6 +215,26 @@ public class CajaPanel extends JPanel {
     }
 
     private void closeCaja(CajaSession session) {
+        // Bloquear cierre si hay mesas con pedido activo (OCUPADA o CUENTA_PENDIENTE)
+        List<Mesa> abiertas = MesaDAO.findAll().stream()
+                .filter(m -> m.getStatus() != Mesa.Status.LIBRE)
+                .toList();
+        if (!abiertas.isEmpty()) {
+            StringBuilder list = new StringBuilder();
+            for (Mesa m : abiertas) {
+                list.append("• Mesa ").append(m.getNumber())
+                    .append(" — ").append(m.getStatus().name().replace('_', ' '))
+                    .append("<br>");
+            }
+            JOptionPane.showMessageDialog(this,
+                    "<html><b>No se puede cerrar la caja</b><br><br>"
+                    + "Hay " + abiertas.size() + " mesa(s) con pedidos activos:<br><br>"
+                    + list
+                    + "<br>Cierra todas las cuentas antes de cerrar la caja.</html>",
+                    "Mesas abiertas", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         String info = "<html><b>Cierre de Caja</b><br><br>"
                 + "Apertura: " + COP.format(session.getOpeningAmount()) + "<br>"
                 + "Ventas: " + COP.format(session.getTotalSales()) + "<br>"
